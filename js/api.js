@@ -15,14 +15,15 @@ async function supabaseApi() {
   catch { mod = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm'); }
   const { createClient } = mod;
   const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' },
   });
   const ok = ({ data, error }) => { if (error) throw new Error(msg(error)); return data; };
 
   return {
     demo: false,
     async session() { const { data } = await sb.auth.getSession(); return data.session?.user || null; },
-    async sendCode(email) { ok(await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true } })); },
+    async sendCode(email) { ok(await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: location.href.split('#')[0] } })); },
+    onLogin(cb) { sb.auth.onAuthStateChange((ev, session) => { if (ev === 'SIGNED_IN' && session) cb(); }); },
     async verifyCode(email, token) { ok(await sb.auth.verifyOtp({ email, token, type: 'email' })); },
     async signOut() { await sb.auth.signOut(); },
 
@@ -156,6 +157,7 @@ function demoApi() {
       return db.user ? { id: db.user.id, email: db.user.email } : null;
     },
     async sendCode() { await wait(500); },
+    onLogin() {},
     async verifyCode(email, token) {
       await wait(400);
       if (!/^\d{6}$/.test(token)) throw new Error('Código inválido');

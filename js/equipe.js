@@ -25,7 +25,10 @@ async function boot() {
   }
   S.cat = await S.api.catalog();
   const user = await S.api.session();
+  let entered = false;
+  S.api.onLogin?.(() => { if (!entered && !S.staff) { entered = true; afterLogin(); } });
   if (!user) return viewLogin();
+  entered = true;
   await afterLogin();
 }
 
@@ -43,7 +46,7 @@ function viewLogin(step = 'email', error = '') {
     <img src="assets/logo.png" alt="60 Minutos" style="width:64px;margin-bottom:14px" />
     <div class="kicker">Passaporte Modo Férias</div>
     <h2 class="display" style="font-size:40px;margin:8px 0 6px">Área da equipe</h2>
-    <p class="muted" style="margin:0 0 20px;line-height:1.5">${step === 'email' ? (INVITE ? 'Você recebeu um convite! Entre com o seu e-mail para ativar o acesso. Você recebe um código de 6 dígitos.' : 'Entre com o e-mail cadastrado pelo marketing. Você recebe um código de 6 dígitos.') : `Digite o código enviado para <b style="color:var(--text)">${esc(S.email)}</b>.`}</p>
+    <p class="muted" style="margin:0 0 20px;line-height:1.5">${step === 'email' ? (INVITE ? 'Você recebeu um convite! Entre com o seu e-mail para ativar o acesso. Você recebe um código de 6 dígitos.' : 'Entre com o e-mail cadastrado pelo marketing. Você recebe um código de 6 dígitos.') : `Mandamos um e-mail para <b style="color:var(--text)">${esc(S.email)}</b>. <b style="color:var(--text)">Abra e toque no link para entrar</b>. Se vier um código, digite abaixo.`}</p>
     ${error ? `<div class="err-box">${esc(error)}</div>` : ''}
     ${step === 'email'
       ? `<div class="field"><label>E-mail</label><input class="input" id="em" type="email" value="${esc(S.email)}" placeholder="voce@60minutos.com" /></div><button class="btn btn-primary" id="go">Enviar código</button>`

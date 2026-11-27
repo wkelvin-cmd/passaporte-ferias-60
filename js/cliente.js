@@ -31,6 +31,7 @@ async function boot() {
   }
   S.cat = await S.api.catalog();
   S.user = await S.api.session();
+  S.api.onLogin?.(() => { if (S.view === 'otp' || S.view === 'email' || S.view === 'landing') afterLogin(); });
   if (!S.user) return viewLanding();
   await afterLogin();
 }
@@ -134,8 +135,8 @@ function viewOtp() {
   app.innerHTML = `${topbar('Passaporte', 'Confirmação', true)}
   <section class="screen">
     <div class="kicker">Confira seu e-mail</div>
-    <h2 class="display">Digite o código</h2>
-    <p class="lead">Mandamos 6 dígitos para <b style="color:var(--text)">${esc(S.email)}</b>. Pode levar até 1 minuto. Olhe também o spam.</p>
+    <h2 class="display">Abra o seu e-mail</h2>
+    <p class="lead">Mandamos um e-mail para <b style="color:var(--text)">${esc(S.email)}</b>. <b style="color:var(--text)">Abra e toque no link para entrar</b>: você volta logado para cá. Se o e-mail trouxer um código, pode digitar abaixo. Pode levar até 1 minuto. Olhe também o spam.</p>
     <div id="err"></div>
     <div class="otp">${Array.from({ length: 6 }, (_, i) => `<input inputmode="numeric" maxlength="1" autocomplete="${i === 0 ? 'one-time-code' : 'off'}" aria-label="Dígito ${i + 1}" />`).join('')}</div>
     ${S.api.demo ? '<p class="hint warn">Modo demo: digite qualquer código de 6 números.</p>' : ''}

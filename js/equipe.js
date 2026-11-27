@@ -1,5 +1,5 @@
-import { getApi, resetDemo } from './api.js';
-import { INK_BY_UNIT } from './card.js';
+import { getApi, resetDemo } from './api.js?v=3';
+import { INK_BY_UNIT } from './card.js?v=3';
 
 const app = document.getElementById('app');
 const layer = document.getElementById('layer');
@@ -61,7 +61,9 @@ function viewLogin(step = 'email', error = '') {
       S.email = em.value.trim().toLowerCase();
       if (!S.email.includes('@')) return viewLogin('email', 'Digite um e-mail válido.');
       busy(go, true);
-      try { await S.api.sendCode(S.email); viewLogin('code'); } catch (e) { viewLogin('email', errMsg(e)); }
+      try { await S.api.sendCode(S.email); viewLogin('code'); }
+      catch (e) { const m = errMsg(e); const sec = m.match(/after (\d+) seconds/i);
+        viewLogin('email', sec ? `Aguarde ${sec[1]} segundos para pedir outro e-mail.` : /rate limit/i.test(m) ? 'Limite de e-mails de acesso atingido por agora. Tente de novo daqui a pouco (até 1 hora). Se já recebeu um e-mail, use o link dele.' : m); }
     };
     go.onclick = send; em.onkeydown = (e) => e.key === 'Enter' && send();
   } else {

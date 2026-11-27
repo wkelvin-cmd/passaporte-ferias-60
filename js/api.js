@@ -1,4 +1,4 @@
-import { SUPABASE_URL, SUPABASE_KEY, DEMO } from './config.js';
+import { SUPABASE_URL, SUPABASE_KEY, DEMO } from './config.js?v=3';
 
 /* =====================================================================
    Camada de dados. Duas implementações com a mesma interface:

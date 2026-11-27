@@ -1,6 +1,6 @@
-import { getApi, resetDemo } from './api.js';
-import { renderCard, canvasToFile, ensureFonts } from './card.js';
-import { INSTAGRAM_60 } from './config.js';
+import { getApi, resetDemo } from './api.js?v=3';
+import { renderCard, canvasToFile, ensureFonts } from './card.js?v=3';
+import { INSTAGRAM_60 } from './config.js?v=3';
 
 const app = document.getElementById('app');
 const layer = document.getElementById('layer');
@@ -125,7 +125,9 @@ function viewEmail(isNew) {
 function showErr(t) { const el = app.querySelector('#err'); if (el) el.innerHTML = t ? `<div class="err-box">${esc(t)}</div>` : ''; }
 function friendly(e) {
   const m = (e && e.message) || String(e);
-  if (/rate|security purposes|seconds/i.test(m)) return 'Muitas tentativas seguidas. Espere um minutinho e tente de novo.';
+  const sec = m.match(/after (\d+) seconds/i);
+  if (sec) return `Aguarde ${sec[1]} segundos para pedir outro e-mail.`;
+  if (/rate limit|over_email/i.test(m)) return 'Limite de e-mails de acesso atingido por agora. Tente de novo daqui a pouco (até 1 hora). Se já recebeu um e-mail, use o link dele.';
   if (/expired|invalid|otp/i.test(m)) return 'Código inválido ou expirado. Confira o e-mail ou peça um novo.';
   return m;
 }

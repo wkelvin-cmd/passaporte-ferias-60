@@ -10,7 +10,10 @@ const msg = (e) => (e && (e.message || e.error_description)) || String(e);
 
 /* ---------------------------- SUPABASE ---------------------------- */
 async function supabaseApi() {
-  const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
+  let mod;
+  try { mod = await import('https://esm.sh/@supabase/supabase-js@2'); }
+  catch { mod = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm'); }
+  const { createClient } = mod;
   const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
   });

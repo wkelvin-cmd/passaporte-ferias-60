@@ -38,16 +38,7 @@ Regras garantidas no banco (não dá para burlar pelo app): só funcionário car
 
 ## Cadastrar a equipe
 
-No *SQL Editor* do Supabase:
-
-```sql
-insert into public.funcionarios (email, nome, perfil, unidade_id) values
-  ('gestor@exemplo.com',    'Nome do gestor',  'gestor',  null),       -- vê tudo, carimba em qualquer unidade
-  ('gerente.pier@exemplo.com', 'Gerente Pier', 'gerente', 'pier21'),   -- carimba, desfaz carimbos, painel da unidade
-  ('recepcao.park@exemplo.com', 'Recepção Park', 'equipe', 'park');    -- carimba e entrega recompensas
-```
-
-Unidades: `pier21`, `park`, `santaursula`, `taguatinga`. O funcionário entra em `equipe.html` com o próprio e-mail e recebe o código.
+Pela própria área da equipe: o gestor abre a aba **Equipe**, escolhe o perfil (recepção, gerente ou gestor) e a unidade, e gera um **link de convite**. A pessoa abre o link, entra com o próprio e-mail e o acesso fica liberado. Cada link vale para 1 pessoa, por 14 dias. Na mesma aba dá para desativar quem saiu.
 
 ## Antes do lançamento
 

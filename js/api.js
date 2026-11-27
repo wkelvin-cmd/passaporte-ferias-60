@@ -76,6 +76,11 @@ async function supabaseApi() {
     async exportClients() { return ok(await sb.rpc('clientes_export')); },
     async hallAdmin() { return ok(await sb.rpc('hall_gestao')); },
     async approveHall(id, v) { ok(await sb.rpc('aprovar_hall', { p_cliente: id, p_aprovado: v })); },
+    async acceptInvite(token, nome) { return ok(await sb.rpc('aceitar_convite', { p_token: token, p_nome: nome })); },
+    async createInvite(perfil, unidade) { return ok(await sb.rpc('criar_convite', { p_perfil: perfil, p_unidade: unidade || null })); },
+    async team() { return ok(await sb.rpc('listar_equipe')); },
+    async setStaffActive(email, v) { ok(await sb.rpc('alterar_funcionario', { p_email: email, p_ativo: v })); },
+    async cancelInvite(token) { ok(await sb.rpc('cancelar_convite', { p_token: token })); },
   };
 }
 
@@ -262,6 +267,11 @@ function demoApi() {
         unidades: [...new Set(db.carimbos.filter((k) => k.cliente_id === c.id && !k.cancelado).map((k) => UNIDADES.find((u) => u.id === k.unidade_id).nome))].join(' · ') }));
     },
     async approveHall(id, v) { const db = load(); db.clientes.find((c) => c.id === id).hall_aprovado = v; save(db); },
+    async acceptInvite() { return this.staff(); },
+    async createInvite() { return 'demo' + Math.random().toString(36).slice(2, 12); },
+    async team() { const db = load(); return { funcionarios: [{ email: db.staffEmail, nome: 'Equipe Demo', perfil: 'gestor', unidade_id: null, ativo: true }], convites: [] }; },
+    async setStaffActive() {},
+    async cancelInvite() {},
   };
 }
 

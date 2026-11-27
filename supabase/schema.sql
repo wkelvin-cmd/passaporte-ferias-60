@@ -501,3 +501,7 @@ on conflict (fase) do nothing;
 insert into public.config (id, campanha, inicio, fim, limite_resgate, limite_diario) values
   (1, 'Passaporte Modo Férias 2027', '2026-11-27', '2027-01-31', '2027-02-07', 3)
 on conflict (id) do nothing;
+
+-- ---------- CONVITES DA EQUIPE ----------
+-- (aplicado na migração passaporte_convites_equipe: tabela convites e funções
+--  criar_convite, aceitar_convite, listar_equipe, alterar_funcionario, cancelar_convite)

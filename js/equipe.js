@@ -9,6 +9,7 @@ const unitName = (id) => S.cat.unidades.find((u) => u.id === id)?.nome || '—';
 const fmt = (d) => new Date(d).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const isManager = () => ['gerente', 'gestor'].includes(S.staff?.perfil);
 const isGestor = () => S.staff?.perfil === 'gestor';
+const INVITE = new URLSearchParams(location.search).get('convite');
 const CODE_CHARS = /[^ABCDEFGHJKMNPQRSTUVWXYZ23456789]/g;
 
 function toast(t, err = false) { const el = document.createElement('div'); el.className = 'toast' + (err ? ' err' : ''); el.style.bottom = '28px'; el.textContent = t; document.body.appendChild(el); setTimeout(() => el.remove(), 3400); }
@@ -30,6 +31,7 @@ async function boot() {
 
 async function afterLogin() {
   S.staff = await S.api.staff();
+  if (INVITE && (!S.staff || S.api.demo)) return viewInvite();
   if (!S.staff) return viewDenied();
   S.unit = S.staff.unidade_id || S.cat.unidades[0].id;
   viewShell();
@@ -41,7 +43,7 @@ function viewLogin(step = 'email', error = '') {
     <img src="assets/logo.png" alt="60 Minutos" style="width:64px;margin-bottom:14px" />
     <div class="kicker">Passaporte Modo Férias</div>
     <h2 class="display" style="font-size:40px;margin:8px 0 6px">Área da equipe</h2>
-    <p class="muted" style="margin:0 0 20px;line-height:1.5">${step === 'email' ? 'Entre com o e-mail cadastrado pelo marketing. Você recebe um código de 6 dígitos.' : `Digite o código enviado para <b style="color:var(--text)">${esc(S.email)}</b>.`}</p>
+    <p class="muted" style="margin:0 0 20px;line-height:1.5">${step === 'email' ? (INVITE ? 'Você recebeu um convite! Entre com o seu e-mail para ativar o acesso. Você recebe um código de 6 dígitos.' : 'Entre com o e-mail cadastrado pelo marketing. Você recebe um código de 6 dígitos.') : `Digite o código enviado para <b style="color:var(--text)">${esc(S.email)}</b>.`}</p>
     ${error ? `<div class="err-box">${esc(error)}</div>` : ''}
     ${step === 'email'
       ? `<div class="field"><label>E-mail</label><input class="input" id="em" type="email" value="${esc(S.email)}" placeholder="voce@60minutos.com" /></div><button class="btn btn-primary" id="go">Enviar código</button>`
@@ -70,6 +72,28 @@ function viewLogin(step = 'email', error = '') {
   }
 }
 
+function viewInvite(error = '') {
+  app.innerHTML = `<section class="panel login-card"><div style="font-size:42px">🎟️</div>
+    <div class="kicker" style="margin-top:8px">Convite da equipe</div>
+    <h2 class="display" style="font-size:36px;margin:8px 0">Bem-vindo ao Passaporte</h2>
+    <p class="muted" style="line-height:1.5;margin:0 0 18px">Confirme seu nome para ativar seu acesso à área da equipe.</p>
+    ${error ? `<div class="err-box">${esc(error)}</div>` : ''}
+    <div class="field"><label>Seu nome</label><input class="input" id="nm" placeholder="Como a equipe te chama" /></div>
+    <button class="btn btn-primary" id="ok">Ativar meu acesso</button></section>`;
+  const nm = app.querySelector('#nm'); nm.focus();
+  app.querySelector('#ok').onclick = async (ev) => {
+    if (nm.value.trim().length < 2) return viewInvite('Digite seu nome.');
+    busy(ev.currentTarget, true);
+    try {
+      await S.api.acceptInvite(INVITE, nm.value.trim());
+      history.replaceState(null, '', location.pathname + (S.api.demo ? '?demo=1' : ''));
+      S.staff = await S.api.staff();
+      S.unit = S.staff.unidade_id || S.cat.unidades[0].id;
+      toast('Acesso ativado!'); viewShell();
+    } catch (e) { viewInvite(errMsg(e)); }
+  };
+}
+
 function viewDenied() {
   app.innerHTML = `<section class="panel login-card"><div style="font-size:42px">🔒</div><h2 class="display" style="font-size:34px;margin:10px 0">Acesso restrito</h2>
     <p class="muted" style="line-height:1.5">Este e-mail não está cadastrado na equipe do Passaporte. Peça ao marketing para liberar seu acesso.</p>
@@ -81,7 +105,7 @@ function viewDenied() {
 function viewShell() {
   const tabs = [['carimbar', 'Carimbar']];
   if (isManager()) tabs.push(['painel', 'Painel']);
-  if (isGestor()) tabs.push(['hall', 'Hall das Férias']);
+  if (isGestor()) tabs.push(['hall', 'Hall das Férias'], ['time', 'Equipe']);
   app.innerHTML = `<header class="s-top"><img src="assets/logo.png" alt="" />
       <div><div class="tb-t" style="font-family:var(--display);font-size:20px;letter-spacing:.05em">Passaporte · Equipe</div><div class="tb-s" style="font-size:11px;color:var(--muted);font-weight:700;letter-spacing:.12em;text-transform:uppercase">${esc(S.staff.unidade_id ? unitName(S.staff.unidade_id) : 'Todas as unidades')}</div></div>
       <nav class="s-tabs">${tabs.map(([k, l]) => `<button data-t="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}</nav>
@@ -90,7 +114,7 @@ function viewShell() {
   app.querySelectorAll('.s-tabs button').forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; viewShell(); }));
   app.querySelector('#out').onclick = async () => { await S.api.signOut(); location.reload(); };
   const body = app.querySelector('#body');
-  ({ carimbar: tabCarimbar, painel: tabPainel, hall: tabHall })[S.tab](body);
+  ({ carimbar: tabCarimbar, painel: tabPainel, hall: tabHall, time: tabTime })[S.tab](body);
 }
 
 /* -------------------------------- CARIMBAR -------------------------------- */
@@ -186,7 +210,9 @@ function renderDetail() {
     catch (e) { busy(b, false); toast(errMsg(e), true); }
   }));
   el.querySelectorAll('[data-k]').forEach((b) => (b.onclick = async () => {
-    const motivo = prompt('Motivo para desfazer este carimbo:');
+    const row = b.closest('.stamp-li');
+    if (!row.querySelector('.motivo')) { row.insertAdjacentHTML('beforeend', '<input class="input motivo" placeholder="Motivo e Enter" style="min-height:36px;max-width:220px;font-size:13px" />'); const mi = row.querySelector('.motivo'); mi.focus(); mi.onkeydown = (e) => { if (e.key === 'Enter' && mi.value.trim()) b.click(); }; return; }
+    const motivo = row.querySelector('.motivo').value.trim();
     if (!motivo) return;
     try { await S.api.cancelStamp(+b.dataset.k, motivo); S.pass = await S.api.staffPassport(c.id); toast('Carimbo desfeito'); renderDetail(); }
     catch (e) { toast(errMsg(e), true); }
@@ -267,6 +293,48 @@ async function tabHall(body) {
   body.querySelectorAll('.toggle').forEach((t) => (t.onclick = async () => {
     const v = t.dataset.v !== '1';
     try { await S.api.approveHall(t.dataset.id, v); t.dataset.v = v ? '1' : '0'; t.classList.toggle('on', v); } catch (e) { toast(errMsg(e), true); }
+  }));
+}
+
+/* --------------------------------- EQUIPE --------------------------------- */
+const PERFIS = { equipe: 'Recepção (carimba e entrega)', gerente: 'Gerente (carimba, desfaz e vê o painel da unidade)', gestor: 'Gestor (acesso total)' };
+const inviteLink = (t) => `${location.origin}${location.pathname}?convite=${t}`;
+
+async function tabTime(body, novo = null) {
+  body.innerHTML = '<div class="center-load" style="min-height:40vh"><div class="spinner"></div></div>';
+  let T;
+  try { T = await S.api.team(); } catch (e) { body.innerHTML = `<div class="err-box">${esc(errMsg(e))}</div>`; return; }
+  body.innerHTML = `<h2 class="display" style="font-size:34px;margin-bottom:6px">Equipe</h2>
+    <p class="muted" style="margin:0 0 18px">Gere um link de convite e mande para a pessoa pelo WhatsApp. Ela entra com o próprio e-mail e o acesso já fica liberado no perfil escolhido. Cada link vale para 1 pessoa, por 14 dias.</p>
+    <div class="grid-p">
+      <section class="panel"><h3>Novo convite</h3>
+        <div class="field"><label>Perfil</label><select class="input" id="ip">${Object.entries(PERFIS).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div>
+        <div class="field" id="iuBox"><label>Unidade</label><select class="input" id="iu">${S.cat.unidades.map((u) => `<option value="${u.id}">${esc(u.nome)}</option>`).join('')}</select></div>
+        <button class="btn btn-gold" id="gen">Gerar link de convite</button>
+        ${novo ? `<div class="success-flash" style="margin:16px 0 0;flex-wrap:wrap"><div class="ic">🔗</div><div style="flex:1;min-width:200px"><b>Link pronto</b><span class="small muted" style="word-break:break-all">${esc(inviteLink(novo))}</span></div>
+          <button class="btn btn-ghost btn-sm" id="cp">Copiar</button><a class="btn btn-primary btn-sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Seu acesso à área da equipe do Passaporte Modo Férias do 60: ' + inviteLink(novo))}">Mandar no WhatsApp</a></div>` : ''}
+      </section>
+      <section class="panel"><h3>Convites em aberto</h3>${T.convites.length ? `<table class="tbl"><tbody>${T.convites.map((c) => `<tr><td><b>${esc(PERFIS[c.perfil].split(' (')[0])}</b><div class="small muted">${esc(c.unidade_id ? unitName(c.unidade_id) : 'Todas as unidades')} · vence ${new Date(c.expira_em).toLocaleDateString('pt-BR')}</div></td>
+        <td style="text-align:right;white-space:nowrap"><button class="btn btn-ghost btn-sm" data-copy="${c.token}">Copiar link</button> <button class="mini-x" data-del="${c.token}">cancelar</button></td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Nenhum convite em aberto.</p>'}</section>
+    </div>
+    <section class="panel" style="margin-top:18px"><h3>Quem tem acesso</h3><table class="tbl"><thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Unidade</th><th style="text-align:right">Ativo</th></tr></thead><tbody>
+      ${T.funcionarios.map((f) => `<tr><td><b>${esc(f.nome)}</b></td><td class="muted">${esc(f.email)}</td><td>${esc(f.perfil)}</td><td>${esc(f.unidade_id ? unitName(f.unidade_id) : 'Todas')}</td>
+        <td style="text-align:right"><button class="toggle ${f.ativo ? 'on' : ''}" data-em="${esc(f.email)}" data-v="${f.ativo ? 1 : 0}" aria-label="Ativo"></button></td></tr>`).join('')}
+    </tbody></table></section>`;
+  const ip = body.querySelector('#ip'), iuBox = body.querySelector('#iuBox');
+  ip.onchange = () => iuBox.classList.toggle('hidden', ip.value === 'gestor');
+  body.querySelector('#gen').onclick = async (ev) => {
+    busy(ev.currentTarget, true);
+    try { const t = await S.api.createInvite(ip.value, ip.value === 'gestor' ? null : body.querySelector('#iu').value); tabTime(body, t); }
+    catch (e) { busy(ev.currentTarget, false); toast(errMsg(e), true); }
+  };
+  const copy = async (t) => { try { await navigator.clipboard.writeText(inviteLink(t)); toast('Link copiado!'); } catch { toast(inviteLink(t)); } };
+  body.querySelector('#cp')?.addEventListener('click', () => copy(novo));
+  body.querySelectorAll('[data-copy]').forEach((b) => (b.onclick = () => copy(b.dataset.copy)));
+  body.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => { try { await S.api.cancelInvite(b.dataset.del); tabTime(body); } catch (e) { toast(errMsg(e), true); } }));
+  body.querySelectorAll('.toggle[data-em]').forEach((t) => (t.onclick = async () => {
+    const v = t.dataset.v !== '1';
+    try { await S.api.setStaffActive(t.dataset.em, v); t.dataset.v = v ? '1' : '0'; t.classList.toggle('on', v); } catch (e) { toast(errMsg(e), true); }
   }));
 }
 

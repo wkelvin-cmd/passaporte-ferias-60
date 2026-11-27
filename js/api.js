@@ -1,4 +1,4 @@
-import { SUPABASE_URL, SUPABASE_KEY, DEMO } from './config.js?v=3';
+import { SUPABASE_URL, SUPABASE_KEY, DEMO } from './config.js?v=4';
 
 /* =====================================================================
    Camada de dados. Duas implementações com a mesma interface:
@@ -25,6 +25,15 @@ async function supabaseApi() {
     async sendCode(email) { ok(await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: location.href.split('#')[0] } })); },
     onLogin(cb) { sb.auth.onAuthStateChange((ev, session) => { if (ev === 'SIGNED_IN' && session) cb(); }); },
     async verifyCode(email, token) { ok(await sb.auth.verifyOtp({ email, token, type: 'email' })); },
+    async signIn(email, password) { ok(await sb.auth.signInWithPassword({ email, password })); },
+    async signUp(email, password) {
+      const d = ok(await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.href.split('#')[0] } }));
+      if (d.user && Array.isArray(d.user.identities) && d.user.identities.length === 0) throw new Error('User already registered');
+      return { needsConfirm: !d.session };
+    },
+    async resetPassword(email) { ok(await sb.auth.resetPasswordForEmail(email, { redirectTo: location.href.split('#')[0] })); },
+    async setPassword(password) { ok(await sb.auth.updateUser({ password })); },
+    onRecovery(cb) { sb.auth.onAuthStateChange((ev) => { if (ev === 'PASSWORD_RECOVERY') cb(); }); },
     async signOut() { await sb.auth.signOut(); },
 
     async catalog() {
@@ -158,6 +167,10 @@ function demoApi() {
     },
     async sendCode() { await wait(500); },
     onLogin() {},
+    async signIn(email) { await this.verifyCode(email, '123456'); },
+    async signUp(email) { await this.verifyCode(email, '123456'); return { needsConfirm: false }; },
+    async resetPassword() { await wait(300); },
+    async setPassword() { await wait(300); },
     async verifyCode(email, token) {
       await wait(400);
       if (!/^\d{6}$/.test(token)) throw new Error('Código inválido');

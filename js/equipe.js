@@ -1,5 +1,6 @@
-import { getApi, resetDemo } from './api.js?v=3';
-import { INK_BY_UNIT } from './card.js?v=3';
+import { getApi, resetDemo } from './api.js?v=4';
+import { INK_BY_UNIT } from './card.js?v=4';
+import { renderAuth, passwordForm } from './auth-ui.js?v=4';
 
 const app = document.getElementById('app');
 const layer = document.getElementById('layer');
@@ -27,6 +28,7 @@ async function boot() {
   const user = await S.api.session();
   let entered = false;
   S.api.onLogin?.(() => { if (!entered && !S.staff) { entered = true; afterLogin(); } });
+  S.api.onRecovery?.(() => openStaffPassword());
   if (!user) return viewLogin();
   entered = true;
   await afterLogin();
@@ -41,40 +43,15 @@ async function afterLogin() {
 }
 
 /* --------------------------------- LOGIN --------------------------------- */
-function viewLogin(step = 'email', error = '') {
-  app.innerHTML = `<section class="panel login-card">
-    <img src="assets/logo.png" alt="60 Minutos" style="width:64px;margin-bottom:14px" />
-    <div class="kicker">Passaporte Modo Férias</div>
-    <h2 class="display" style="font-size:40px;margin:8px 0 6px">Área da equipe</h2>
-    <p class="muted" style="margin:0 0 20px;line-height:1.5">${step === 'email' ? (INVITE ? 'Você recebeu um convite! Entre com o seu e-mail para ativar o acesso. Você recebe um código de 6 dígitos.' : 'Entre com o e-mail cadastrado pelo marketing. Você recebe um código de 6 dígitos.') : `Mandamos um e-mail para <b style="color:var(--text)">${esc(S.email)}</b>. <b style="color:var(--text)">Abra e toque no link para entrar</b>. Se vier um código, digite abaixo.`}</p>
-    ${error ? `<div class="err-box">${esc(error)}</div>` : ''}
-    ${step === 'email'
-      ? `<div class="field"><label>E-mail</label><input class="input" id="em" type="email" value="${esc(S.email)}" placeholder="voce@60minutos.com" /></div><button class="btn btn-primary" id="go">Enviar código</button>`
-      : `<div class="field"><label>Código</label><input class="input" id="tk" inputmode="numeric" maxlength="6" autocomplete="one-time-code" style="font-size:26px;letter-spacing:.4em;text-align:center" /></div>
-         ${S.api.demo ? '<p class="hint warn">Modo demo: qualquer código de 6 números entra como gestor.</p>' : ''}
-         <button class="btn btn-primary" id="go">Entrar</button><div style="text-align:center;margin-top:8px"><button class="link-btn" id="bk">Trocar e-mail</button></div>`}
-  </section>`;
-  const go = app.querySelector('#go');
-  if (step === 'email') {
-    const em = app.querySelector('#em'); em.focus();
-    const send = async () => {
-      S.email = em.value.trim().toLowerCase();
-      if (!S.email.includes('@')) return viewLogin('email', 'Digite um e-mail válido.');
-      busy(go, true);
-      try { await S.api.sendCode(S.email); viewLogin('code'); }
-      catch (e) { const m = errMsg(e); const sec = m.match(/after (\d+) seconds/i);
-        viewLogin('email', sec ? `Aguarde ${sec[1]} segundos para pedir outro e-mail.` : /rate limit/i.test(m) ? 'Limite de e-mails de acesso atingido por agora. Tente de novo daqui a pouco (até 1 hora). Se já recebeu um e-mail, use o link dele.' : m); }
-    };
-    go.onclick = send; em.onkeydown = (e) => e.key === 'Enter' && send();
-  } else {
-    const tk = app.querySelector('#tk'); tk.focus();
-    const ok = async () => {
-      busy(go, true);
-      try { await S.api.verifyCode(S.email, tk.value.trim()); await afterLogin(); } catch (e) { viewLogin('code', 'Código inválido ou expirado.'); }
-    };
-    go.onclick = ok; tk.oninput = () => { tk.value = tk.value.replace(/\D/g, ''); if (tk.value.length === 6) ok(); };
-    app.querySelector('#bk').onclick = () => viewLogin('email');
-  }
+function viewLogin() {
+  app.innerHTML = `<section class="panel login-card"><img src="assets/logo.png" alt="60 Minutos" style="width:64px;margin-bottom:14px" /><div id="authBox"></div></section>`;
+  renderAuth(app.querySelector('#authBox'), {
+    api: S.api, defaultMode: 'entrar', email: S.email,
+    kicker: 'Passaporte Modo Férias', title: 'Área da equipe', titleCreate: 'Crie sua conta',
+    intro: INVITE ? 'Você recebeu um convite! Entre com seu e-mail e senha, ou crie sua conta se for a primeira vez.' : 'Entre com seu e-mail e senha. É a mesma conta do passaporte.',
+    demoHint: S.api.demo ? 'Modo demo: qualquer e-mail e senha com 6+ caracteres entram como gestor.' : '',
+    onSuccess: afterLogin,
+  });
 }
 
 function viewInvite(error = '') {
@@ -114,9 +91,10 @@ function viewShell() {
   app.innerHTML = `<header class="s-top"><img src="assets/logo.png" alt="" />
       <div><div class="tb-t" style="font-family:var(--display);font-size:20px;letter-spacing:.05em">Passaporte · Equipe</div><div class="tb-s" style="font-size:11px;color:var(--muted);font-weight:700;letter-spacing:.12em;text-transform:uppercase">${esc(S.staff.unidade_id ? unitName(S.staff.unidade_id) : 'Todas as unidades')}</div></div>
       <nav class="s-tabs">${tabs.map(([k, l]) => `<button data-t="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}</nav>
-      <div class="who"><b>${esc(S.staff.nome)}</b>${esc(S.staff.perfil)} · <button class="link-btn" id="out" style="padding:0;font-size:12px">sair</button></div>
+      <div class="who"><b>${esc(S.staff.nome)}</b>${esc(S.staff.perfil)} · <button class="link-btn" id="pwd" style="padding:0;font-size:12px">senha</button> · <button class="link-btn" id="out" style="padding:0;font-size:12px">sair</button></div>
     </header><div class="shell-in" id="body"></div>`;
   app.querySelectorAll('.s-tabs button').forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; viewShell(); }));
+  app.querySelector('#pwd').onclick = openStaffPassword;
   app.querySelector('#out').onclick = async () => { await S.api.signOut(); location.reload(); };
   const body = app.querySelector('#body');
   ({ carimbar: tabCarimbar, painel: tabPainel, hall: tabHall, time: tabTime })[S.tab](body);
@@ -299,6 +277,14 @@ async function tabHall(body) {
     const v = t.dataset.v !== '1';
     try { await S.api.approveHall(t.dataset.id, v); t.dataset.v = v ? '1' : '0'; t.classList.toggle('on', v); } catch (e) { toast(errMsg(e), true); }
   }));
+}
+
+function openStaffPassword() {
+  layer.innerHTML = `<div class="modal"><div class="sheet"><div class="grab"></div><div class="sheet-h"><h3>Senha de acesso</h3><button class="x-btn" data-close>✕</button></div>
+    <p class="muted small" style="margin:-6px 0 14px">Crie ou troque sua senha. Ela vale aqui e no passaporte.</p><div id="npBox"></div></div></div>`;
+  const m = layer.querySelector('.modal');
+  m.onclick = (e) => { if (e.target === m || e.target.closest('[data-close]')) layer.innerHTML = ''; };
+  passwordForm(m.querySelector('#npBox'), S.api, { title: 'Nova senha', onDone: async () => { layer.innerHTML = ''; toast('Senha salva!'); if (!S.staff) await afterLogin(); } });
 }
 
 /* --------------------------------- EQUIPE --------------------------------- */

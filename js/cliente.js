@@ -1,6 +1,7 @@
-import { getApi, resetDemo } from './api.js?v=3';
-import { renderCard, canvasToFile, ensureFonts } from './card.js?v=3';
-import { INSTAGRAM_60 } from './config.js?v=3';
+import { getApi, resetDemo } from './api.js?v=4';
+import { renderCard, canvasToFile, ensureFonts } from './card.js?v=4';
+import { INSTAGRAM_60 } from './config.js?v=4';
+import { renderAuth, authError, passwordForm } from './auth-ui.js?v=4';
 
 const app = document.getElementById('app');
 const layer = document.getElementById('layer');
@@ -31,7 +32,8 @@ async function boot() {
   }
   S.cat = await S.api.catalog();
   S.user = await S.api.session();
-  S.api.onLogin?.(() => { if (S.view === 'otp' || S.view === 'email' || S.view === 'landing') afterLogin(); });
+  S.api.onLogin?.(() => { if (S.view === 'email' || S.view === 'landing') afterLogin(); });
+  S.api.onRecovery?.(() => openNewPassword());
   if (!S.user) return viewLanding();
   await afterLogin();
 }
@@ -97,76 +99,20 @@ function topbar(title, sub, back) {
 function viewEmail(isNew) {
   S.view = 'email';
   app.className = 'shell no-tabs';
-  app.innerHTML = `${topbar('Passaporte', 'Modo Férias 2027', true)}
-  <section class="screen">
-    <div class="kicker">${isNew ? 'Passo 1 de 3' : 'Entrar'}</div>
-    <h2 class="display">${isNew ? 'Qual é o seu e-mail?' : 'Bem-vindo de volta'}</h2>
-    <p class="lead">Vamos mandar um código de 6 dígitos para confirmar que o e-mail é seu. Sem senha.</p>
-    <div class="notice"><span class="ic">💡</span><div>Use <b>o mesmo e-mail da sua conta no site do 60</b>. É assim que seu nome aparece no Hall das Férias. Ainda não tem conta? Crie depois com este mesmo e-mail.</div></div>
-    <div id="err"></div>
-    <div class="field"><label for="email">E-mail</label>
-      <input class="input" id="email" type="email" inputmode="email" autocomplete="email" placeholder="seuemail@exemplo.com" value="${esc(S.email)}" /></div>
-    <button class="btn btn-primary" id="send">Enviar código</button>
-  </section>`;
+  app.innerHTML = `${topbar('Passaporte', 'Modo Férias 2027', true)}<section class="screen" id="authBox"></section>`;
   app.querySelector('#back').onclick = viewLanding;
-  const input = app.querySelector('#email');
-  input.focus();
-  const go = async () => {
-    const email = input.value.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showErr('Digite um e-mail válido.');
-    const b = app.querySelector('#send'); busy(b, true);
-    try { await S.api.sendCode(email); S.email = email; viewOtp(); }
-    catch (e) { busy(b, false); showErr(friendly(e)); }
-  };
-  app.querySelector('#send').onclick = go;
-  input.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  renderAuth(app.querySelector('#authBox'), {
+    api: S.api, defaultMode: isNew ? 'criar' : 'entrar', email: S.email,
+    kicker: isNew ? 'Passo 1 de 2' : 'Entrar', title: 'Bem-vindo de volta', titleCreate: 'Crie sua conta',
+    intro: 'Entre com o e-mail e a senha da sua conta do passaporte.',
+    notice: 'Use <b>o mesmo e-mail da sua conta no site do 60</b>. É assim que seu nome aparece no Hall das Férias. Se você é da equipe, use o mesmo e-mail e senha da área da equipe.',
+    demoHint: S.api.demo ? 'Modo demo: qualquer e-mail e senha com 6+ caracteres entram.' : '',
+    onSuccess: afterLogin,
+  });
 }
 
 function showErr(t) { const el = app.querySelector('#err'); if (el) el.innerHTML = t ? `<div class="err-box">${esc(t)}</div>` : ''; }
-function friendly(e) {
-  const m = (e && e.message) || String(e);
-  const sec = m.match(/after (\d+) seconds/i);
-  if (sec) return `Aguarde ${sec[1]} segundos para pedir outro e-mail.`;
-  if (/rate limit|over_email/i.test(m)) return 'Limite de e-mails de acesso atingido por agora. Tente de novo daqui a pouco (até 1 hora). Se já recebeu um e-mail, use o link dele.';
-  if (/expired|invalid|otp/i.test(m)) return 'Código inválido ou expirado. Confira o e-mail ou peça um novo.';
-  return m;
-}
-
-function viewOtp() {
-  S.view = 'otp';
-  app.innerHTML = `${topbar('Passaporte', 'Confirmação', true)}
-  <section class="screen">
-    <div class="kicker">Confira seu e-mail</div>
-    <h2 class="display">Abra o seu e-mail</h2>
-    <p class="lead">Mandamos um e-mail para <b style="color:var(--text)">${esc(S.email)}</b>. <b style="color:var(--text)">Abra e toque no link para entrar</b>: você volta logado para cá. Se o e-mail trouxer um código, pode digitar abaixo. Pode levar até 1 minuto. Olhe também o spam.</p>
-    <div id="err"></div>
-    <div class="otp">${Array.from({ length: 6 }, (_, i) => `<input inputmode="numeric" maxlength="1" autocomplete="${i === 0 ? 'one-time-code' : 'off'}" aria-label="Dígito ${i + 1}" />`).join('')}</div>
-    ${S.api.demo ? '<p class="hint warn">Modo demo: digite qualquer código de 6 números.</p>' : ''}
-    <button class="btn btn-primary" id="ok" style="margin-top:14px">Confirmar</button>
-    <div style="text-align:center;margin-top:12px"><button class="link-btn" id="resend">Reenviar código</button></div>
-  </section>`;
-  app.querySelector('#back').onclick = () => viewEmail(false);
-  const ins = [...app.querySelectorAll('.otp input')];
-  ins[0].focus();
-  ins.forEach((inp, i) => {
-    inp.oninput = () => {
-      const v = inp.value.replace(/\D/g, '');
-      if (v.length > 1) { v.slice(0, 6).split('').forEach((d, j) => { if (ins[j]) ins[j].value = d; }); ins[Math.min(v.length, 5)].focus(); }
-      else { inp.value = v; if (v && ins[i + 1]) ins[i + 1].focus(); }
-      if (ins.every((x) => x.value)) confirm();
-    };
-    inp.onkeydown = (e) => { if (e.key === 'Backspace' && !inp.value && ins[i - 1]) ins[i - 1].focus(); };
-  });
-  const confirm = async () => {
-    const token = ins.map((x) => x.value).join('');
-    if (token.length !== 6) return showErr('Digite os 6 números.');
-    const b = app.querySelector('#ok'); busy(b, true);
-    try { await S.api.verifyCode(S.email, token); await afterLogin(); }
-    catch (e) { busy(b, false); showErr(friendly(e)); ins.forEach((x) => (x.value = '')); ins[0].focus(); }
-  };
-  app.querySelector('#ok').onclick = confirm;
-  app.querySelector('#resend').onclick = async () => { try { await S.api.sendCode(S.email); toast('Código reenviado!'); } catch (e) { toast(friendly(e), true); } };
-}
+const friendly = authError;
 
 /* -------------------------------- CADASTRO -------------------------------- */
 function viewCadastro() {
@@ -359,12 +305,16 @@ function tabPerfil(el) {
     <div class="field"><label for="pig">Seu @ do Instagram</label><div class="input-at"><input class="input" id="pig" maxlength="30" autocapitalize="off" placeholder="seuusuario" value="${esc(S.me.instagram || '')}" /></div></div>
     <div class="field"><label for="pu">Unidade favorita</label><select class="input" id="pu"><option value="">—</option>${S.cat.unidades.map((u) => `<option value="${u.id}" ${u.id === S.me.unidade_preferida ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}</select></div>
     <button class="btn btn-ghost" id="saveP">Salvar perfil</button>
+    <div class="section-h"><h3>Senha</h3></div>
+    <p class="hint" style="margin:-4px 0 12px">Crie ou troque a senha para entrar em outro aparelho. Se você é da equipe, ela também vale na área da equipe.</p>
+    <div id="pwBox"></div>
     <div style="display:flex;justify-content:space-between;margin-top:22px"><button class="link-btn" id="regBtn">Regulamento</button><button class="link-btn" id="out">Sair</button></div>
     <p class="hint" style="text-align:center">${esc(S.me.email)} · Para corrigir ou excluir seus dados, fale com o 60.</p>
   </section>`;
   el.querySelector('#photo').onclick = openCrop;
   el.querySelector('.card-cta').onclick = openCard;
   el.querySelector('#regBtn').onclick = openRegulamento;
+  passwordForm(el.querySelector('#pwBox'), S.api, { title: 'Nova senha', onDone: () => toast('Senha salva!') });
   el.querySelector('#out').onclick = async () => { await S.api.signOut(); location.reload(); };
   el.querySelector('#saveP').onclick = async (ev) => {
     const p = { nome_exibicao: el.querySelector('#pn').value.trim() || S.me.nome.split(' ')[0], instagram: el.querySelector('#pig').value.trim().replace(/^@/, '') || null, unidade_preferida: el.querySelector('#pu').value || null };
@@ -372,6 +322,13 @@ function tabPerfil(el) {
     try { S.me = await S.api.updateProfile(p); toast('Perfil salvo!'); viewApp(); }
     catch (e) { busy(ev.currentTarget, false); toast(friendly(e), true); }
   };
+}
+
+function openNewPassword() {
+  openSheet(`<div class="sheet-h"><h3>Nova senha</h3><button class="x-btn" data-close>✕</button></div>
+    <p class="muted small" style="margin:-6px 0 14px">Crie sua nova senha de acesso.</p><div id="npBox"></div>`, (sh) => {
+    passwordForm(sh.querySelector('#npBox'), S.api, { title: 'Nova senha', onDone: async () => { closeSheet(); toast('Senha criada!'); if (S.view !== 'app') await afterLogin(); } });
+  });
 }
 
 /* --------------------------------- SHEETS --------------------------------- */

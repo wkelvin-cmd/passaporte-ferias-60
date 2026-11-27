@@ -23,18 +23,9 @@ Protótipo funcional do passaporte digital de férias: o cliente cria o passapor
 
 Regras garantidas no banco (não dá para burlar pelo app): só funcionário carimba, só salas da própria unidade (gestor carimba em qualquer uma), um carimbo por sala por cliente, até 3 carimbos por dia, período da campanha, pesquisa obrigatória na fase 3, uma entrega por fase.
 
-## Configuração que falta (5 minutos no painel do Supabase)
+## Login
 
-1. **Authentication > Email Templates > Magic Link:** trocar o corpo para mostrar o código. Exemplo:
-
-   ```html
-   <h2>Seu código do Passaporte Modo Férias</h2>
-   <p>Digite este código no app:</p>
-   <p style="font-size:32px;letter-spacing:8px"><b>{{ .Token }}</b></p>
-   ```
-
-2. **Authentication > URL Configuration:** em *Site URL*, colocar o endereço onde o app ficar publicado (ex.: o do GitHub Pages).
-3. **Authentication > SMTP (para produção):** o envio de e-mail padrão do Supabase é limitado a poucos e-mails por hora. Para janeiro, configurar um SMTP próprio (ex.: Resend, Brevo ou o e-mail da empresa).
+E-mail + senha, com a confirmação por e-mail desligada no Supabase (Authentication > Sign In / Providers > Email). Assim nenhum e-mail é enviado no cadastro nem no login, e o limite de e-mails do plano grátis não trava o app. A mesma conta vale para o passaporte e para a área da equipe. "Esqueci minha senha" ainda usa e-mail: para janeiro, configurar um SMTP próprio (Resend ou Brevo) em Authentication > Emails > SMTP Settings.
 
 ## Cadastrar a equipe
 
